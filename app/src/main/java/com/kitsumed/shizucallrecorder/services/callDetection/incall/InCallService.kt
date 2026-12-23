@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: recording of dialer messages.
  */
 
 package com.kitsumed.shizucallrecorder.services.callDetection.incall
@@ -144,12 +146,16 @@ class InCallService : InCallService() {
             return
         }
 
-        if (state == Call.STATE_ACTIVE) {
+        // FORK: STATE_AUDIO_PROCESSING means that the dialer answered on its own, for example to take a message.
+        val isDialerMessage = state == Call.STATE_AUDIO_PROCESSING && appPreferences.isRecordDialerMessagesEnabled()
+
+        if (state == Call.STATE_ACTIVE || isDialerMessage) {
             // Stop here if we've already executed the RecordingDecision pipeline (so it started the foreground service)
             // This prevents multiple triggers if the state changes during the call session.
+            // FORK: this is also why a message recording simply goes on when the user picks up. It ends with the call.
             if (isPipelineExecuted) return
             isPipelineExecuted = true
-            AppLogger.i("Primary call became ACTIVE. Triggering Decision Engine Pipeline.")
+            AppLogger.i("Primary call became ${callStateToString(state)}. Triggering Decision Engine Pipeline.")
 
             val details = call.details
             val rawNumber = details.handle?.schemeSpecificPart
@@ -178,6 +184,7 @@ class InCallService : InCallService() {
                 simSlotIndex = currentSimSlot,
                 packageName = packageName,
                 isCallAudioVoIpBased = isVoip || isWifiCall, // Wi-Fi call also uses the same audio logic as VoIP. issue #136
+                isDialerMessage = isDialerMessage,
             )
 
             serviceScope.launch {
@@ -202,9 +209,9 @@ class InCallService : InCallService() {
         AppLogger.i("Primary call session detected and tracking initialized. Current state is: ${callStateToString(call.details.state)} (${call.details.state})")
 
         // Edge Case: If the call is already active when we receive it
-        if (call.details.state == Call.STATE_ACTIVE) {
-            AppLogger.d("Tracked call is already in ACTIVE state. Triggering handleCallStateChanged directly.")
-            handleCallStateChanged(call, Call.STATE_ACTIVE)
+        if (call.details.state == Call.STATE_ACTIVE || call.details.state == Call.STATE_AUDIO_PROCESSING) {
+            AppLogger.d("Tracked call is already in ACTIVE or AUDIO_PROCESSING state. Triggering handleCallStateChanged directly.")
+            handleCallStateChanged(call, call.details.state)
         }
     }
 
@@ -271,6 +278,8 @@ class InCallService : InCallService() {
             Call.STATE_ACTIVE -> "ACTIVE"
             Call.STATE_DISCONNECTED -> "DISCONNECTED"
             Call.STATE_SELECT_PHONE_ACCOUNT -> "SELECT_PHONE_ACCOUNT"
+            Call.STATE_AUDIO_PROCESSING -> "AUDIO_PROCESSING"
+            Call.STATE_SIMULATED_RINGING -> "SIMULATED_RINGING"
             else -> "UNKNOWN_STATE($state)"
         }
     }

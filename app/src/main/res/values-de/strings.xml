@@ -205,4 +205,12 @@
     <string name="recording_failure_capture_start_failed">Beim Starten der Audioaufnahme ist ein Fehler aufgetreten.</string>
     <string name="recording_failure_capture_read_failed">Beim Lesen und Verarbeiten des aufgenommenen Audios ist ein Fehler aufgetreten.</string>
     <string name="recording_failure_capture_is_silent">Die Aufzeichnungs-Engine hat die Aufnahme abgebrochen, da bei allen Audioquellen Stille erkannt wurde. Versuchen Sie es mit einer anderen Audioquelle oder anderen Aufnahmeeinstellungen. Wenn das Problem weiterhin besteht, lesen Sie die Dokumentation zur Fehlerbehebung.</string>
+    <!-- FORK -->
+    <string name="settings_record_dialer_messages">Nachrichten der Telefon-App aufnehmen</string>
+    <string name="settings_record_dialer_messages_desc">Nimmt Ansage und Anrufer auf, wenn die Telefon-App selbst drangeht (Nachricht aufzeichnen, Anrufassistent). Läuft nach dem Abheben weiter, der Anrufer muss davon wissen.</string>
+    <string name="recording_message_file_suffix">nachricht</string>
+    <string name="settings_audio_max_gain">Maximale Anhebung</string>
+    <string name="settings_audio_max_gain_desc">So weit dürfen leise Stimmen angehoben werden. Stimmen, die schon laut genug sind, bleiben unverändert. Höhere Werte verstärken auch das Rauschen in den Pausen.</string>
+    <string name="settings_slider_decrease">Verringern</string>
+    <string name="settings_slider_increase">Erhöhen</string>
 </resources>

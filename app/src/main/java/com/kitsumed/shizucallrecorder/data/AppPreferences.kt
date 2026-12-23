@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: settings for the highest gain and for dialer messages.
  */
 
 package com.kitsumed.shizucallrecorder.data
@@ -28,6 +30,9 @@ class AppPreferences(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "shizucallrecorder_prefs"
+
+        /** FORK: range offered for the highest boost of the automatic gain control, in dB. */
+        val AUDIO_MAX_GAIN_DB_RANGE = 0..48
     }
 
     /**
@@ -50,6 +55,8 @@ class AppPreferences(context: Context) {
         const val POST_RECORDING_FILE_ACTIONS_NOTIFICATION_ENABLED = false
         const val AUTO_RECORD_INCOMING = false
         const val AUTO_RECORD_OUTGOING = false
+        /** FORK: record the messages that the dialer takes on its own (Google "Take a Message"). */
+        const val RECORD_DIALER_MESSAGES = false
 
         
         // --- Filters & Contacts ---
@@ -72,6 +79,8 @@ class AppPreferences(context: Context) {
         val AUDIO_CHANNEL_SPLIT = false
         val AUDIO_CODEC = RecordingCodec.OPUS
         val AUDIO_BITRATE = RecordingCodec.OPUS.defaultBitRate
+        /** FORK: highest boost of the automatic gain control in dB. The original uses a fixed 18 dB. */
+        const val AUDIO_MAX_GAIN_DB = 24
 
         // --- File Naming ---
         const val FILE_NAME_TEMPLATE = "{date}_{direction}_{phone_number}"
@@ -105,6 +114,7 @@ class AppPreferences(context: Context) {
         POST_RECORDING_FILE_ACTIONS_NOTIFICATION_ENABLED ("post_recording_file_actions_notification_enabled"),
         AUTO_RECORD_INCOMING("auto_record_incoming"),
         AUTO_RECORD_OUTGOING("auto_record_outgoing"),
+        RECORD_DIALER_MESSAGES("record_dialer_messages"), // FORK
         IGNORE_ANONYMOUS_INCOMING("ignore_anonymous_incoming"),
         IGNORE_CROSS_COUNTRY_INCOMING("ignore_cross_country_incoming"),
         IGNORE_CROSS_COUNTRY_OUTGOING("ignore_cross_country_outgoing"),
@@ -120,6 +130,7 @@ class AppPreferences(context: Context) {
         AUDIO_CHANNEL_SPLIT("audio_channel_split"),
         AUDIO_CODEC("audio_codec"),
         AUDIO_BITRATE("audio_bitrate"),
+        AUDIO_MAX_GAIN_DB("audio_max_gain_db"), // FORK
         FILE_NAME_TEMPLATE("file_name_template"),
         THEME_MODE("theme_mode"),
         DYNAMIC_COLOR("dynamic_color"),
@@ -301,6 +312,12 @@ class AppPreferences(context: Context) {
     /** Sets whether auto-recording for outgoing calls is enabled. */
     fun setAutoRecordOutgoingEnabled(enabled: Boolean) = setBoolean(Key.AUTO_RECORD_OUTGOING, enabled)
 
+    /** FORK: Checks if messages taken by the dialer on its own are recorded. */
+    fun isRecordDialerMessagesEnabled() = getBoolean(Key.RECORD_DIALER_MESSAGES, DefaultsValue.RECORD_DIALER_MESSAGES)
+
+    /** FORK: Sets whether messages taken by the dialer on its own are recorded. */
+    fun setRecordDialerMessagesEnabled(enabled: Boolean) = setBoolean(Key.RECORD_DIALER_MESSAGES, enabled)
+
     // -------- Filters & Contacts --------
 
     /** Checks if recording should be ignored for incoming anonymous calls. */
@@ -404,6 +421,12 @@ class AppPreferences(context: Context) {
 
     /** Sets the configured audio bitrate. */
     fun setAudioBitRate(bitRate: Int) = setInt(Key.AUDIO_BITRATE, bitRate)
+
+    /** FORK: Gets the highest boost of the automatic gain control in dB. */
+    fun getAudioMaxGainDb() = getInt(Key.AUDIO_MAX_GAIN_DB, DefaultsValue.AUDIO_MAX_GAIN_DB).coerceIn(AUDIO_MAX_GAIN_DB_RANGE)
+
+    /** FORK: Sets the highest boost of the automatic gain control in dB. */
+    fun setAudioMaxGainDb(gainDb: Int) = setInt(Key.AUDIO_MAX_GAIN_DB, gainDb.coerceIn(AUDIO_MAX_GAIN_DB_RANGE))
 
     // -------- File Naming --------
 

@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: smoother and adjustable automatic gain control, no ducking with separate channels.
  */
 
 package com.kitsumed.shizucallrecorder.services.shell.recording.processing
@@ -23,7 +25,7 @@ import java.nio.ByteBuffer
 class PcmProcessor(
     private val plan: RecordingPlan
 ) {
-    private val vadDuckingProcessor: PcmVadDuckingProcessor by lazy { PcmVadDuckingProcessor() }
+    private val vadDuckingProcessor: PcmVadDuckingProcessor by lazy { PcmVadDuckingProcessor(plan.maxGainDb) }
     /**
      * Processes one capture block into [output].
      *
@@ -71,7 +73,7 @@ class PcmProcessor(
 
         // Apply VAD ducking to the primary and secondary buffers before mixing/interleaving. Make audio louder when necessary.
         // This make it easier to hear, and also prevent that the two stream, when mixed, result in a too loud output / saturation.
-        vadDuckingProcessor.process(primary, secondary, usableBytes)
+        vadDuckingProcessor.process(primary, secondary, usableBytes, allowDucking = !plan.isAudioChannelSplitEnabled)
         return if (plan.isAudioChannelSplitEnabled) {
             interleaveStereo(
                 primary = primary,

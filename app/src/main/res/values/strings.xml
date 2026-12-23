@@ -10,7 +10,8 @@
     <!-- ========================================== -->
     <!-- GENERAL MESSAGES & APP LEVEL               -->
     <!-- ========================================== -->
-    <string name="app_name" translatable="false">ShizuCallRecorder</string>
+    <string name="app_name" translatable="false">Anrufmitschnitt</string>
+    <string name="fork_notice" translatable="false">FORK / EDITED CLONE (2026-12-23): changed automatic gain control, records messages taken by the Phone app. This software is a fork of ShizuCallRecorder, available at https://github.com/kitsumed/ShizuCallRecorder</string>
     <string name="general_close">Close</string>
     <string name="general_continue">Continue</string>
     <string name="general_ok">OK</string>
@@ -344,4 +345,13 @@
     <string name="recording_shizuku_not_started">Shizuku-Server process is stopped. Please start Shizuku and ensure it is always able to run when the app wants to record audio.</string>
     <string name="recording_shizuku_permission_denied">Please allow the application to use Shizuku. Permission was denied.</string>
     <string name="recording_shizuku_auth_key_missing">Shizuku Intents authentication key is missing. Please enter it in the app settings.</string>
+    <!-- FORK -->
+    <string name="settings_record_dialer_messages">Record messages taken by the Phone app</string>
+    <string name="settings_record_dialer_messages_desc">Records the announcement and the caller when the Phone app answers on its own (Take a Message, Call Screen). Goes on if you pick up, so tell the caller.</string>
+    <string name="recording_message_file_suffix">message</string>
+    <string name="settings_audio_max_gain">Maximum boost</string>
+    <string name="settings_audio_max_gain_desc">How far quiet voices may be raised. Voices that are already loud enough stay as they are. Higher values also raise the noise in pauses.</string>
+    <string name="settings_audio_max_gain_value" translatable="false">%1$d dB</string>
+    <string name="settings_slider_decrease">Decrease</string>
+    <string name="settings_slider_increase">Increase</string>
 </resources>

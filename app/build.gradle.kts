@@ -65,12 +65,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.kitsumed.shizucallrecorder"
+        applicationId = "local.anrufmitschnitt" // FORK: own package ID, required by the additional license terms
         minSdk = 30
         targetSdk = 37
         // Keep theses two values hard-coded here and update them per version. (To keep F-Droid compatibility since their parser is very basic)
-        versionCode = 21
-        versionName = "2.1.0"
+        versionCode = 23
+        versionName = "2.1.0-fork3"
     }
     signingConfigs {
         // Signing config for CI environments.

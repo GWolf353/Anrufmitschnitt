@@ -4,13 +4,19 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: smoother and adjustable automatic gain control, no ducking with separate channels.
  */
 
 package com.kitsumed.shizucallrecorder.services.shell.recording.processing
 
 import com.kitsumed.shizucallrecorder.services.shell.recording.AudioConfig
 import java.nio.ByteBuffer
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -19,12 +25,12 @@ import kotlin.math.sqrt
  * Independently measures the RMS of two audio streams, applies AGC to normalize volume levels,
  * and applies a dynamic ducking envelope to a stream when voice activity is detected on the opposing stream.
  */
-class PcmVadDuckingProcessor {
+class PcmVadDuckingProcessor(maxGainDb: Int) {
 
     companion object {
         // AGC Parameters
         /**
-         * Target RMS volume level the AGC attempts to maintain.
+         * Target RMS level the AGC attempts to reach for speech.
          * Math: 20 * log10(2500 / 32767) = -22.3 dBFS
          * 32767 is the maximum amplitude for 16-bit PCM audio (Short.MAX_VALUE)
          */
@@ -35,22 +41,25 @@ class PcmVadDuckingProcessor {
          */
         private const val MIN_AGC_GAIN = 0.4f
         /**
-         * Maximum audio volume multiplier; acts as an amplifier ceiling to boost quiet voices.
-         * Math: 20 * log10(8.0) = +18.0 dB
+         * FORK: blocks below this RMS never change the gain, the last gain is held instead.
+         * The original returned to unity gain here, which cut off the end of every quiet syllable.
+         * Math: 20 * log10(12 / 32767) = -68.7 dBFS
          */
-        private const val MAX_AGC_GAIN = 8.0f
-        /** How fast the AGC reduces gain for loud sounds (per-sample slew rate). */
-        private const val AGC_ATTACK_RATE = 0.04f
-        /** How fast the AGC recovers gain for quiet sounds (per-sample slew rate). */
-        private const val AGC_RELEASE_RATE = 0.004f
+        private const val AGC_GATE_RMS = 12f
+        /** FORK: how much a block must exceed the background noise before the AGC follows it (+6 dB). */
+        private const val AGC_SPEECH_TO_NOISE = 2.0f
+        /** FORK: time constant for following a rising speech level. */
+        private const val LEVEL_ATTACK_MS = 60f
+        /** FORK: time constant for following a falling speech level. Slow, so syllables and pauses do not pump. */
+        private const val LEVEL_RELEASE_MS = 1500f
+        private val LEVEL_ATTACK = 1f - exp(-AudioConfig.BLOCK_DURATION_MS / LEVEL_ATTACK_MS)
+        private val LEVEL_RELEASE = 1f - exp(-AudioConfig.BLOCK_DURATION_MS / LEVEL_RELEASE_MS)
 
-
-        // Transient Limiter Parameters
-        /** The gain reduction difference required to trigger the zero-attack limiter. */
-        private const val TRANSIENT_THRESHOLD = 1.0f
-
-        /** Aggressive slew rate used to instantly crush sudden loud peaks/saturation (e.g., beeps, loud static noise). */
-        private const val TRANSIENT_SLEW_RATE = 0.5f
+        // Limiter Parameters
+        /** FORK: highest sample value the AGC may produce, about -1.4 dBFS. */
+        private const val PEAK_LIMIT = 28_000f
+        /** FORK: a gain reduction is completed within the first 2 ms of a block. */
+        private const val GAIN_DOWN_SAMPLES = AudioConfig.SAMPLE_RATE / 500
 
         // Ducking & VAD Parameters
         /**
@@ -96,11 +105,16 @@ class PcmVadDuckingProcessor {
         IDLE, ATTACK, HOLD, RELEASE
     }
 
-    private class StreamState {
+    private class StreamState(private val maxAgcGain: Float) {
+        /** FORK: speech gate. Lowered for very high gains, otherwise speech quiet enough to need them would be skipped. */
+        private val gateRms = min(AGC_GATE_RMS, TARGET_RMS / maxAgcGain / 2f)
+
         var backgroundNoiseRms = BASE_NOISE_FLOOR
         var vadActive = false
 
-        var targetAgcGain = 1.0f
+        /** FORK: smoothed speech level. 0 until the first speech was heard. */
+        var speechLevelRms = 0f
+        var agcNoiseRms = gateRms
         var currentAgcGain = 1.0f
 
         var state = DuckingState.IDLE
@@ -123,24 +137,51 @@ class PcmVadDuckingProcessor {
         }
 
         /**
-         * Calculates required AGC multiplier to hit the target RMS, returning to unity gain on silence.
+         * FORK: calculates the gain for the end of the current block.
+         *
+         * Follows the smoothed speech level instead of each 20 ms block, and holds the last gain during pauses.
+         * The peak of the block is already known, so the gain can be limited before anything clips.
          */
-        fun updateAgcTarget(rms: Float) {
-            targetAgcGain = if (rms > BASE_NOISE_FLOOR) {
-                (TARGET_RMS / rms).coerceIn(MIN_AGC_GAIN, MAX_AGC_GAIN)
+        fun nextAgcGain(rms: Float, peak: Int): Float {
+            agcNoiseRms = if (rms < agcNoiseRms) {
+                agcNoiseRms + (rms - agcNoiseRms) * NOISE_ADAPTATION_DOWN
+            } else {
+                agcNoiseRms + (rms - agcNoiseRms) * NOISE_ADAPTATION_UP
+            }
+            agcNoiseRms = max(agcNoiseRms, 1f)
+
+            if (rms > gateRms && rms > agcNoiseRms * AGC_SPEECH_TO_NOISE) {
+                speechLevelRms = when {
+                    speechLevelRms == 0f -> rms
+                    rms > speechLevelRms -> speechLevelRms + (rms - speechLevelRms) * LEVEL_ATTACK
+                    else -> speechLevelRms + (rms - speechLevelRms) * LEVEL_RELEASE
+                }
+            }
+            val wanted = if (speechLevelRms > 0f) {
+                (TARGET_RMS / speechLevelRms).coerceIn(MIN_AGC_GAIN, maxAgcGain)
             } else {
                 1.0f
             }
+            return if (peak > 0) min(wanted, PEAK_LIMIT / peak) else wanted
         }
     }
 
-    private val primaryState = StreamState()
-    private val secondaryState = StreamState()
+    /**
+     * FORK: maximum volume multiplier, set by the user. The original uses a fixed 8.0 (+18 dB).
+     * On a Pixel 10a the downlink is captured at the in-call volume, so it can need more.
+     * Math: 10 ^ (24 / 20) = 15.8
+     */
+    private val maxAgcGain = 10f.pow(maxGainDb / 20f)
+
+    private val primaryState = StreamState(maxAgcGain)
+    private val secondaryState = StreamState(maxAgcGain)
 
     /**
      * Processes identical blocks of PCM audio concurrently, applying cross-ducking and AGC normalization.
+     *
+     * @param allowDucking FORK: false when both sides are kept on separate channels, where ducking has no purpose.
      */
-    fun process(primary: ByteBuffer, secondary: ByteBuffer, byteCount: Int) {
+    fun process(primary: ByteBuffer, secondary: ByteBuffer, byteCount: Int, allowDucking: Boolean = true) {
         require(primary.remaining() >= byteCount) { "Primary buffer is too small for $byteCount bytes." }
         require(secondary.remaining() >= byteCount) { "Secondary buffer is too small for $byteCount bytes." }
         val sampleCount = byteCount / AudioConfig.PCM_BYTES_PER_SAMPLE
@@ -151,47 +192,43 @@ class PcmVadDuckingProcessor {
         // Calculate per-block RMS concurrently
         var primarySumSquares = 0L
         var secondarySumSquares = 0L
+        var primaryPeak = 0
+        var secondaryPeak = 0
         for (i in 0 until sampleCount) {
             val pSample = primaryShorts.get(i).toLong()
             val sSample = secondaryShorts.get(i).toLong()
             primarySumSquares += pSample * pSample
             secondarySumSquares += sSample * sSample
+            primaryPeak = max(primaryPeak, abs(pSample.toInt()))
+            secondaryPeak = max(secondaryPeak, abs(sSample.toInt()))
         }
         val primaryRms = sqrt((primarySumSquares / sampleCount.toDouble())).toFloat()
         val secondaryRms = sqrt((secondarySumSquares / sampleCount.toDouble())).toFloat()
 
-        // Evaluate VAD and calculate target AGC per stream
+        // Evaluate VAD and calculate the AGC gain per stream
         primaryState.updateVad(primaryRms)
         secondaryState.updateVad(secondaryRms)
 
-        primaryState.updateAgcTarget(primaryRms)
-        secondaryState.updateAgcTarget(secondaryRms)
+        val primaryGainStart = primaryState.currentAgcGain
+        val secondaryGainStart = secondaryState.currentAgcGain
+        val primaryGainEnd = primaryState.nextAgcGain(primaryRms, primaryPeak)
+        val secondaryGainEnd = secondaryState.nextAgcGain(secondaryRms, secondaryPeak)
 
         // Evaluate ducking logic (one source ducked over another)
-        val primaryDuckRequested = secondaryState.vadActive && !primaryState.vadActive
-        val secondaryDuckRequested = primaryState.vadActive && !secondaryState.vadActive
+        val primaryDuckRequested = allowDucking && secondaryState.vadActive && !primaryState.vadActive
+        val secondaryDuckRequested = allowDucking && primaryState.vadActive && !secondaryState.vadActive
 
         // Force release resolves double-talk scenarios immediately
         val primaryForceRelease = primaryState.vadActive
         val secondaryForceRelease = secondaryState.vadActive
 
-        // Apply sample-accurate envelopes and transient limiters
+        // Apply sample-accurate envelopes
         for (i in 0 until sampleCount) {
 
             // Process Primary Stream
             processDuckingState(primaryState, primaryDuckRequested, primaryForceRelease)
 
-            // Transient, instantly crush violent transient peaks, otherwise use smooth attack/release
-            val pAgcSlew = if (primaryState.targetAgcGain < primaryState.currentAgcGain) {
-                if (primaryState.currentAgcGain - primaryState.targetAgcGain > TRANSIENT_THRESHOLD) {
-                    TRANSIENT_SLEW_RATE
-                } else {
-                    AGC_ATTACK_RATE
-                }
-            } else {
-                AGC_RELEASE_RATE
-            }
-            primaryState.currentAgcGain += (primaryState.targetAgcGain - primaryState.currentAgcGain) * pAgcSlew
+            primaryState.currentAgcGain = rampGain(primaryGainStart, primaryGainEnd, i, sampleCount)
 
             // Combine the AGC boost with the Ducking attenuation
             val pFinalMultiplier = primaryState.currentAgcGain * primaryState.currentDuckingMultiplier
@@ -205,22 +242,21 @@ class PcmVadDuckingProcessor {
             // Process Secondary Stream
             processDuckingState(secondaryState, secondaryDuckRequested, secondaryForceRelease)
 
-            val sAgcSlew = if (secondaryState.targetAgcGain < secondaryState.currentAgcGain) {
-                if (secondaryState.currentAgcGain - secondaryState.targetAgcGain > TRANSIENT_THRESHOLD) {
-                    TRANSIENT_SLEW_RATE
-                } else {
-                    AGC_ATTACK_RATE
-                }
-            } else {
-                AGC_RELEASE_RATE
-            }
-            secondaryState.currentAgcGain += (secondaryState.targetAgcGain - secondaryState.currentAgcGain) * sAgcSlew
+            secondaryState.currentAgcGain = rampGain(secondaryGainStart, secondaryGainEnd, i, sampleCount)
 
             val sFinalMultiplier = secondaryState.currentAgcGain * secondaryState.currentDuckingMultiplier
             val sSample = secondaryShorts.get(i).toInt()
             val sAdjusted = (sSample * sFinalMultiplier).toInt()
             secondaryShorts.put(i, sAdjusted.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
         }
+    }
+
+    /**
+     * FORK: gain for one sample. Rises evenly over the whole block, but drops within [GAIN_DOWN_SAMPLES].
+     */
+    private fun rampGain(start: Float, end: Float, index: Int, sampleCount: Int): Float {
+        val steps = if (end < start) min(GAIN_DOWN_SAMPLES, sampleCount) else sampleCount
+        return if (index + 1 >= steps) end else start + (end - start) * (index + 1) / steps
     }
 
     /**

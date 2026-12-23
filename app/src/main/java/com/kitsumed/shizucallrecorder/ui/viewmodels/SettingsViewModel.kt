@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: settings for the highest gain and for dialer messages.
  */
 
 package com.kitsumed.shizucallrecorder.ui.viewmodels
@@ -51,6 +53,7 @@ enum class DebugAction {
 interface SettingsActions {
     fun setAutoRecordIncoming(enabled: Boolean)
     fun setAutoRecordOutgoing(enabled: Boolean)
+    fun setRecordDialerMessages(enabled: Boolean) // FORK
     fun setVibrationEnabled(enabled: Boolean)
     fun setIgnoreAnonymousIncoming(enabled: Boolean)
     fun setIgnoreCrossCountryIncoming(enabled: Boolean)
@@ -60,6 +63,7 @@ interface SettingsActions {
     fun setAudioSource(source: String)
     fun setAudioCodec(codec: String)
     fun setAudioBitRate(bitRate: Int)
+    fun setAudioMaxGainDb(gainDb: Int) // FORK
     fun setThemeMode(mode: AppPreferences.ThemeMode)
     fun setDynamicColorEnabled(enabled: Boolean)
     fun setShowToastsEnabled(enabled: Boolean)
@@ -170,6 +174,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         refresh()
     }
 
+    /** FORK: Turn recording of messages that the dialer takes on its own on or off.
+     *
+     * @param enabled `true` to record these messages.
+     */
+    override fun setRecordDialerMessages(enabled: Boolean) {
+        preferences.setRecordDialerMessagesEnabled(enabled)
+        refresh()
+    }
+
     /** Enables or disables vibration feedback.
      *
      * @param enabled `true` to vibrate on start/stop.
@@ -268,6 +281,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
      */
     override fun setAudioBitRate(bitRate: Int) {
         preferences.setAudioBitRate(bitRate)
+        refresh()
+    }
+
+    /** FORK: Saves the highest boost of the automatic gain control.
+     *
+     * @param gainDb The boost in dB.
+     */
+    override fun setAudioMaxGainDb(gainDb: Int) {
+        preferences.setAudioMaxGainDb(gainDb)
         refresh()
     }
 

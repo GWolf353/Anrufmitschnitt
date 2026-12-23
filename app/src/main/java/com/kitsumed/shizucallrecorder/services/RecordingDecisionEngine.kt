@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: recording of dialer messages.
  */
 
 package com.kitsumed.shizucallrecorder.services
@@ -83,7 +85,8 @@ class RecordingDecisionEngine private constructor(context: Context) {
         AppLogger.d( "Enriched call data: BestNumber=${enrichedData.getBestNumber()}, crossCountry=${enrichedData.isCrossCountry}")
 
         // Step 2: Evaluate recording decision
-        val shouldAutoRecord = shouldAutoRecord(enrichedData)
+        // FORK: messages have their own setting, which InCallService already checked. The filters only apply to conversations.
+        val shouldAutoRecord = enrichedData.isDialerMessage || shouldAutoRecord(enrichedData)
         AppLogger.i( "Recording decision for ${enrichedData.direction} call is: shouldAutoRecord=$shouldAutoRecord")
 
         // Step 3: Fire appropriate Intent

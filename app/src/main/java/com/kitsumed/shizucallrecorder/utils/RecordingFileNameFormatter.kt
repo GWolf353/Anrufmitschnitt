@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: file name suffix for dialer messages.
  */
 
 package com.kitsumed.shizucallrecorder.utils
@@ -114,7 +116,9 @@ object RecordingFileNameFormatter {
             .replace(FileNamePlaceholder.SIM_SLOT_INDEX.tag, simSlotIndexStr)
 
         AppLogger.v( "Formatted base filename: '$baseName' with template '$template'")
-        return "$baseName${codec.containerExtension}"
+        // FORK: make messages taken by the dialer easy to find, whatever the template looks like.
+        val messageSuffix = if (metadata.isDialerMessage) "_" + context.getString(R.string.recording_message_file_suffix) else ""
+        return "$baseName$messageSuffix${codec.containerExtension}"
     }
 
     /**
