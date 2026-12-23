@@ -5,7 +5,7 @@
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
  *
- *  Modified on 2026-12-23 in a fork: recording of dialer messages.
+ *  Modified on 2026-12-23 in a fork: recording of dialer messages, caller name taken from the contacts.
  */
 
 package com.kitsumed.shizucallrecorder.services.callDetection.incall
@@ -168,7 +168,10 @@ class InCallService : InCallService() {
 
             // First attempt to get the name from the user contacts list, then fallback to the telecom-provided caller name
             // (which may be defined by the caller or a third-party app)
-            val osCallerName = details.contactDisplayName ?: details.callerDisplayName
+            // FORK: the telecom-provided name is free text sent by the network, often just the number again.
+            // It is only used when the number is hidden. In all other cases the number is the reliable information.
+            val osCallerName = details.contactDisplayName?.takeIf { it.isNotBlank() }
+                ?: details.callerDisplayName.takeIf { PhoneNumberManager.normalisePhoneNumber(rawNumber.orEmpty()).isBlank() }
 
             val isSelfManaged = details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)
             val isVoip = details.hasProperty(Call.Details.PROPERTY_VOIP_AUDIO_MODE) // VoIP means audio is routed outside MediaRecorder, we must use AudioPlayback.

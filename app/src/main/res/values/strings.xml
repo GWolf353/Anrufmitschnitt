@@ -195,7 +195,7 @@
     <string name="placeholder_date_seconds_desc">The current seconds, zero-padded (00-59)</string>
     <string name="placeholder_direction_desc">The call direction (in/out)</string>
     <string name="placeholder_phone_number_desc">The phone number</string>
-    <string name="placeholder_caller_name_desc">The name of the caller, look at the contacts list first, fallback to telecom CallerID when available</string>
+    <string name="placeholder_caller_name_desc">The name from the contacts, or the phone number if there is no contact</string>
     <string name="placeholder_cross_country_desc">Indicates if the call is cross-country (true/false)</string>
     <string name="placeholder_package_name_desc">The name or package name of the app that initiated the call.</string>
     <string name="placeholder_sim_slot_index_desc">The SIM slot index of the call (1, 2). -1 when unknown.</string>

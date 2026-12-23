@@ -5,7 +5,7 @@
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
  *
- *  Modified on 2026-12-23 in a fork: file name suffix for dialer messages.
+ *  Modified on 2026-12-23 in a fork: file name suffix for dialer messages, number instead of a missing caller name.
  */
 
 package com.kitsumed.shizucallrecorder.utils
@@ -87,7 +87,10 @@ object RecordingFileNameFormatter {
         }
 
         val phoneStr = sanitizeFileNamePart(metadata.getBestNumber())
-        val callerNameStr = sanitizeFileNamePart(metadata.callerName ?: "")
+        // FORK: without a name this is the phone number, so {caller_name} alone is enough to tell calls apart.
+        // Some call detection modes deliver the number as the name, that counts as no name too.
+        val callerName = metadata.callerName?.takeUnless { name -> name.all { it.isDigit() || it in "+()-/. " } }
+        val callerNameStr = sanitizeFileNamePart(callerName ?: metadata.getBestNumber())
 
         val packageName = if (metadata.packageName.isNullOrBlank())
         {

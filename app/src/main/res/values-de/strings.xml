@@ -173,7 +173,7 @@
     <string name="placeholder_date_seconds_desc">Die aktuelle Sekunde, zweistellig mit führender Null (00–59)</string>
     <string name="placeholder_direction_desc">Die Anrufrichtung (eingehend/ausgehend)</string>
     <string name="placeholder_phone_number_desc">Die Telefonnummer</string>
-    <string name="placeholder_caller_name_desc">Der Name des Anrufers. Zuerst wird die Kontaktliste durchsucht, anschließend wird, falls verfügbar, auf die Anruferkennung von Telecom zurückgegriffen</string>
+    <string name="placeholder_caller_name_desc">Der Name aus den Kontakten. Ohne Kontakt die Telefonnummer</string>
     <string name="placeholder_cross_country_desc">Gibt an, ob es sich um einen Auslandsgespräch handelt (true/false)</string>
     <string name="placeholder_package_name_desc">Der Name oder Paketname der App, die den Anruf gestartet hat.</string>
     <string name="settings_post_recording_notification">Benachrichtigung nach der Aufnahme</string>
