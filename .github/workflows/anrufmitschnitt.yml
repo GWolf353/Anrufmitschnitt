@@ -1,0 +1,115 @@
+# FORK: builds and signs "Anrufmitschnitt".
+#
+# Two separate jobs on purpose:
+#   1. bauen:      compiles the app. Runs Gradle, its plugins and all libraries, but never sees the signing key.
+#   2. signieren:  gets the key, but only after a manual approval, and runs nothing except apksigner.
+#
+# The key lives in the environment "signieren" as two secrets:
+#   SIGNING_KEYSTORE           the .pfx file as Base64 text
+#   SIGNING_KEYSTORE_PASSWORD  its password
+
+name: Anrufmitschnitt bauen
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anrufmitschnitt-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bauen:
+    name: Bauen (ohne Schlüssel)
+    runs-on: ubuntu-latest
+    env:
+      SKIP_SIGNING: true
+    steps:
+      # Same versions as build-app.yml of the original project
+      - name: Code holen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Java 17 einrichten
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad #v6.1.0
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Gradle einrichten
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 #v6.4.0
+        with:
+          validate-wrappers: true
+          cache-provider: basic
+          gradle-version: '9.8.2'
+
+      - name: Gradle Wrapper erzeugen
+        run: gradle wrapper --no-daemon
+
+      - name: App bauen
+        run: ./gradlew writeVersionForCi assembleRelease --stacktrace --no-daemon
+
+      - name: APK umbenennen
+        run: |
+          mkdir ausgabe
+          cp app/build/outputs/apk/release/app-release-unsigned.apk \
+             "ausgabe/Anrufmitschnitt-$(cat app/build/outputs/version.txt)-unsigniert.apk"
+
+      - name: Unsignierte APK weitergeben
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: unsigniert
+          path: ausgabe/*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  signieren:
+    name: Signieren
+    needs: bauen
+    runs-on: ubuntu-latest
+    environment: signieren
+    steps:
+      - name: Unsignierte APK holen
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 #v8.0.2
+        with:
+          name: unsigniert
+
+      - name: APK signieren und prüfen
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::In der Umgebung 'signieren' fehlt SIGNING_KEYSTORE oder SIGNING_KEYSTORE_PASSWORD."
+            exit 1
+          fi
+          if printf '%s' "$KEYSTORE_PASSWORD" | LC_ALL=C grep -q '[^ -~]'; then
+            echo "::error::Das Passwort enthält Umlaute oder andere Sonderzeichen außerhalb von ASCII. Java kann solche Schlüsseldateien nicht öffnen."
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/key.pfx"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | tr -d '\r\n ' | base64 -d > "$key"
+
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          input="$(ls *-unsigniert.apk)"
+          output="${input%-unsigniert.apk}.apk"
+
+          # No alias needed: apksigner takes the only key in the file.
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASSWORD \
+            --out "$output" "$input"
+          "$tools/apksigner" verify --print-certs "$output"
+          rm "$input"
+
+      - name: Fertige APK bereitstellen
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: Anrufmitschnitt
+          path: Anrufmitschnitt-*.apk
+          retention-days: 30
+          if-no-files-found: error
