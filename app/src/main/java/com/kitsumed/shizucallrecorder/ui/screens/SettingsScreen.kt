@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: fork notice, settings for the highest gain and for dialer messages.
  */
 
 package com.kitsumed.shizucallrecorder.ui.screens
@@ -71,6 +73,7 @@ import com.kitsumed.shizucallrecorder.ui.common.ContactSelectionDialog
 import com.kitsumed.shizucallrecorder.ui.common.FileNameFormatDialog
 import com.kitsumed.shizucallrecorder.ui.common.M3DropdownField
 import com.kitsumed.shizucallrecorder.ui.common.OptionItem
+import com.kitsumed.shizucallrecorder.ui.common.SliderListItem
 import com.kitsumed.shizucallrecorder.ui.common.ToggleListItem
 import com.kitsumed.shizucallrecorder.ui.theme.ShizuCallRecorderTheme
 import com.kitsumed.shizucallrecorder.ui.viewmodels.ContactPickerState
@@ -249,6 +252,12 @@ private fun AboutSection(versionString: String) {
         ListItem(colors = ListItemDefaults.colors(containerColor = Color.Transparent)) {
             Text(versionString)
         }
+        // FORK: attribution to the original project, required by the additional license terms.
+        Text(
+            text = stringResource(R.string.fork_notice),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -563,6 +572,7 @@ private fun RecordingSection(
     val isVibrationEnabled = remember(updateTrigger) { preferences.isVibrationEnabled() }
     val autoRecordIncoming = remember(updateTrigger) { preferences.isAutoRecordIncomingEnabled() }
     val autoRecordOutgoing = remember(updateTrigger) { preferences.isAutoRecordOutgoingEnabled() }
+    val recordDialerMessages = remember(updateTrigger) { preferences.isRecordDialerMessagesEnabled() }
     val ignoreAnonymousIncoming = remember(updateTrigger) { preferences.isIgnoreAnonymousIncomingEnabled() }
     val ignoreCrossCountryIncoming = remember(updateTrigger) { preferences.isIgnoreCrossCountryIncomingEnabled() }
     val ignoreContactsModeIncoming = remember(updateTrigger) { preferences.getIgnoreContactsModeIncoming() }
@@ -779,6 +789,18 @@ private fun RecordingSection(
                 )
             }
         }
+
+        // FORK: only InCallService is told when the dialer answers on its own.
+        if (callDetectionMode == CallDetectionMode.InCallService) {
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
+
+            ToggleListItem(
+                label           = stringResource(R.string.settings_record_dialer_messages),
+                description     = stringResource(R.string.settings_record_dialer_messages_desc),
+                checked         = recordDialerMessages,
+                onCheckedChange = { actions.setRecordDialerMessages(it) }
+            )
+        }
     }
 
     if (showFileNameFormatDialog) {
@@ -808,6 +830,7 @@ private fun AudioSection(preferences: AppPreferences, updateTrigger: Int, action
     val isPlaybackCaptureAllowed = remember(updateTrigger) { preferences.isPlaybackCaptureAllowed() }
     val isAudioChannelSplitEnabled = remember(updateTrigger) { preferences.isAudioChannelSplitEnabled() }
     val savedBitRate = remember(updateTrigger) { preferences.getAudioBitRate() }
+    val maxGainDb = remember(updateTrigger) { preferences.getAudioMaxGainDb() }
         
     SettingsSection(title = stringResource(R.string.settings_section_audio)) {
         // Build the source list from the enum, hiding debug-only entries when debug is off.
@@ -896,6 +919,18 @@ private fun AudioSection(preferences: AppPreferences, updateTrigger: Int, action
             onCheckedChange = { actions.setAudioChannelSplitEnabled(it) },
             description = stringResource(R.string.settings_audio_channel_split_desc)
         )
+
+        // FORK: the gain control only runs with two capture streams, the same sources that allow a channel split.
+        if (audioSource.isChannelSplitAllowed) {
+            SliderListItem(
+                label = stringResource(R.string.settings_audio_max_gain),
+                description = stringResource(R.string.settings_audio_max_gain_desc),
+                value = maxGainDb,
+                range = AppPreferences.AUDIO_MAX_GAIN_DB_RANGE,
+                valueText = { stringResource(R.string.settings_audio_max_gain_value, it) },
+                onValueSelected = { actions.setAudioMaxGainDb(it) }
+            )
+        }
 
         ToggleListItem(
             label = stringResource(R.string.settings_audio_allow_playback_api),
@@ -1269,6 +1304,7 @@ private fun SettingsScreenPreview() {
         val dummyActions = object : SettingsActions {
             override fun setAutoRecordIncoming(enabled: Boolean) {}
             override fun setAutoRecordOutgoing(enabled: Boolean) {}
+            override fun setRecordDialerMessages(enabled: Boolean) {}
             override fun setVibrationEnabled(enabled: Boolean) {}
             override fun setIgnoreAnonymousIncoming(enabled: Boolean) {}
             override fun setIgnoreCrossCountryIncoming(enabled: Boolean) {}
@@ -1278,6 +1314,7 @@ private fun SettingsScreenPreview() {
             override fun setAudioSource(source: String) {}
             override fun setAudioCodec(codec: String) {}
             override fun setAudioBitRate(bitRate: Int) {}
+            override fun setAudioMaxGainDb(gainDb: Int) {}
             override fun setThemeMode(mode: AppPreferences.ThemeMode) {}
             override fun setDynamicColorEnabled(enabled: Boolean) {}
             override fun setShowToastsEnabled(enabled: Boolean) {}

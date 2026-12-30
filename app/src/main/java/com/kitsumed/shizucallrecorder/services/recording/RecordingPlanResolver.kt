@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: adjustable gain.
  */
 
 package com.kitsumed.shizucallrecorder.services.recording
@@ -48,7 +50,7 @@ class RecordingPlanResolver(
         } else {
             AppLogger.v("Resolving normal recording plan.")
             resolveNormalPlan(source, codec, bitrate, isAudioChannelSplitEnabled)
-        }
+        }.copy(maxGainDb = preferences.getAudioMaxGainDb()) // FORK: adjustable gain
 
         AppLogger.d("Resolved recording plan: $originalPlan")
         return originalPlan

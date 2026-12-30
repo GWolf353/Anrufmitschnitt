@@ -4,11 +4,14 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: adjustable gain.
  */
 
 package com.kitsumed.shizucallrecorder.data.recording
 
 import android.os.Parcelable
+import com.kitsumed.shizucallrecorder.data.AppPreferences
 import kotlinx.parcelize.Parcelize
 
 
@@ -49,4 +52,9 @@ data class RecordingPlan(
      * Selected encoder bitrate in bits per second.
      */
     val bitrate: Int,
+
+    /**
+     * FORK: highest boost of the automatic gain control in dB. Only used with two capture streams.
+     */
+    val maxGainDb: Int = AppPreferences.DefaultsValue.AUDIO_MAX_GAIN_DB,
 ) : Parcelable

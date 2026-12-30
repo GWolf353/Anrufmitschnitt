@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: recording of dialer messages, caller name taken from the contacts.
  */
 
 package com.kitsumed.shizucallrecorder.services.callDetection.incall
@@ -147,12 +149,16 @@ class InCallService : InCallService() {
             return
         }
 
-        if (state == Call.STATE_ACTIVE) {
+        // FORK: STATE_AUDIO_PROCESSING means that the dialer answered on its own, for example to take a message.
+        val isDialerMessage = state == Call.STATE_AUDIO_PROCESSING && appPreferences.isRecordDialerMessagesEnabled()
+
+        if (state == Call.STATE_ACTIVE || isDialerMessage) {
             // Stop here if we've already executed the RecordingDecision pipeline (so it started the foreground service)
             // This prevents multiple triggers if the state changes during the call session.
+            // FORK: this is also why a message recording simply goes on when the user picks up. It ends with the call.
             if (isPipelineExecuted) return
             isPipelineExecuted = true
-            AppLogger.i("Primary call became ACTIVE. Triggering Decision Engine Pipeline.")
+            AppLogger.i("Primary call became ${callStateToString(state)}. Triggering Decision Engine Pipeline.")
 
             val details = call.details
             val rawNumber = details.handle?.schemeSpecificPart
@@ -165,7 +171,10 @@ class InCallService : InCallService() {
 
             // First attempt to get the name from the user contacts list, then fallback to the telecom-provided caller name
             // (which may be defined by the caller or a third-party app)
-            val osCallerName = details.contactDisplayName ?: details.callerDisplayName
+            // FORK: the telecom-provided name is free text sent by the network, often just the number again.
+            // It is only used when the number is hidden. In all other cases the number is the reliable information.
+            val osCallerName = details.contactDisplayName?.takeIf { it.isNotBlank() }
+                ?: details.callerDisplayName.takeIf { PhoneNumberManager.normalisePhoneNumber(rawNumber.orEmpty()).isBlank() }
 
             val isSelfManaged = details.hasProperty(Call.Details.PROPERTY_SELF_MANAGED)
             val isVoip = details.hasProperty(Call.Details.PROPERTY_VOIP_AUDIO_MODE) // VoIP means audio is routed outside MediaRecorder, we must use AudioPlayback.
@@ -182,6 +191,7 @@ class InCallService : InCallService() {
                     // Wi-Fi call may use the same audio logic as VoIP on certain device/telecom carriers so we confirm with the audio mode. issue #136 & #183
                     // VoIP audio mode check introduce some MS delay so if we know the call itself reports as VoIP we skip the check
                     isCallAudioVoIpBased = isVoip || (isWifiCall && audioModeResolver.isVoipAudioModeWithRetry()),
+                    isDialerMessage = isDialerMessage,
                 )
 
                 val intentSentSuccessfully = RecordingDecisionEngine.getInstance(this@InCallService).executeDecisionPipeline(rawCallData)
@@ -205,9 +215,9 @@ class InCallService : InCallService() {
         AppLogger.i("Primary call session detected and tracking initialized. Current state is: ${callStateToString(call.details.state)} (${call.details.state})")
 
         // Edge Case: If the call is already active when we receive it
-        if (call.details.state == Call.STATE_ACTIVE) {
-            AppLogger.d("Tracked call is already in ACTIVE state. Triggering handleCallStateChanged directly.")
-            handleCallStateChanged(call, Call.STATE_ACTIVE)
+        if (call.details.state == Call.STATE_ACTIVE || call.details.state == Call.STATE_AUDIO_PROCESSING) {
+            AppLogger.d("Tracked call is already in ACTIVE or AUDIO_PROCESSING state. Triggering handleCallStateChanged directly.")
+            handleCallStateChanged(call, call.details.state)
         }
     }
 
@@ -274,6 +284,8 @@ class InCallService : InCallService() {
             Call.STATE_ACTIVE -> "ACTIVE"
             Call.STATE_DISCONNECTED -> "DISCONNECTED"
             Call.STATE_SELECT_PHONE_ACCOUNT -> "SELECT_PHONE_ACCOUNT"
+            Call.STATE_AUDIO_PROCESSING -> "AUDIO_PROCESSING"
+            Call.STATE_SIMULATED_RINGING -> "SIMULATED_RINGING"
             else -> "UNKNOWN_STATE($state)"
         }
     }

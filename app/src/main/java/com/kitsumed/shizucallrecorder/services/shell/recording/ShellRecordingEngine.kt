@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-30 in a fork: the gain control looks ahead, held back blocks are written at the end.
  */
 
 package com.kitsumed.shizucallrecorder.services.shell.recording
@@ -295,6 +297,30 @@ class ShellRecordingEngine {
 
         var blocksRead = 0L
 
+        /** Sends [processedBytes] bytes from the output buffer to the encoder and advances the clock. */
+        fun encodeOutput(processedBytes: Int) {
+            val presentationTimeUs = clock.currentPresentationTimeUs()
+            // Mono (1) or stereo (2) output channels.
+            val outputChannelCount = if (plan.isAudioChannelSplitEnabled) 2 else 1
+
+            val outputFrameSize = outputChannelCount * AudioConfig.PCM_BYTES_PER_SAMPLE
+            val frameCount = processedBytes / outputFrameSize
+
+            // The processor has already written the processed PCM data into the output buffer, so we just need to flip it to prepare for reading.
+            outputBuffer.flip()
+
+            encoder?.encode(
+                pcm = outputBuffer,
+                presentationTimeUs = presentationTimeUs
+            )
+
+            clock.advance(frameCount.toLong())
+
+            if (blocksRead % AudioConfig.LOG_INTERVAL_BLOCKS == 0L) {
+                AppLogger.d("Audio encoding running. blocks=$blocksRead, ptsUs=$presentationTimeUs")
+            }
+        }
+
         try {
             while (recordingActive.get() || !readyQueue.isEmpty()) {
                 // Use poll with a timeout so it doesn't block forever if the session ends abruptly
@@ -312,35 +338,21 @@ class ShellRecordingEngine {
                     output = outputBuffer
                 )
 
-                if (processedBytes <= 0) {
+                if (processedBytes > 0) {
+                    encodeOutput(processedBytes)
+                } else if (!processor.isLookingAhead) { // FORK: no output is expected while the gain control looks ahead.
                     AppLogger.w("Audio processing failed for frame $blocksRead, it returned $processedBytes. Skipping this frame.")
-                    emptyQueue.put(frame)
-                    continue
-                }
-
-                val presentationTimeUs = clock.currentPresentationTimeUs()
-                // Mono (1) or stereo (2) output channels.
-                val outputChannelCount = if (plan.isAudioChannelSplitEnabled) 2 else 1
-
-                val outputFrameSize = outputChannelCount * AudioConfig.PCM_BYTES_PER_SAMPLE
-                val frameCount = processedBytes / outputFrameSize
-
-                // The processor has already written the processed PCM data into the output buffer, so we just need to flip it to prepare for reading.
-                outputBuffer.flip()
-
-                encoder?.encode(
-                    pcm = outputBuffer,
-                    presentationTimeUs = presentationTimeUs
-                )
-
-                clock.advance(frameCount.toLong())
-
-                if (blocksRead % AudioConfig.LOG_INTERVAL_BLOCKS == 0L) {
-                    AppLogger.d("Audio encoding running. blocks=$blocksRead, ptsUs=$presentationTimeUs")
                 }
 
                 // Return buffer to pool
                 emptyQueue.put(frame)
+            }
+
+            // FORK: write the blocks that were held back for looking ahead, otherwise the end of the call would be missing.
+            while (true) {
+                val processedBytes = processor.drain(outputBuffer)
+                if (processedBytes <= 0) break
+                encodeOutput(processedBytes)
             }
         } catch (t: Throwable) {
             AppLogger.e("Audio encoding loop failed.", t)

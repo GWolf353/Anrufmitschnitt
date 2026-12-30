@@ -4,6 +4,9 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 and 2026-12-30 in a fork: smoother and adjustable automatic gain control that looks ahead,
+ *  no ducking with separate channels.
  */
 
 package com.kitsumed.shizucallrecorder.services.shell.recording.processing
@@ -19,11 +22,21 @@ import java.nio.ByteBuffer
  * Output:
  * - isAudioChannelSplitEnabled = false -> mono
  * - isAudioChannelSplitEnabled = true  -> stereo -> primary = LEFT -> secondary = RIGHT
+ *
+ * FORK: with two sources the output lags behind the input, see [isLookingAhead]. Call [drain] at the end of the recording.
  */
 class PcmProcessor(
     private val plan: RecordingPlan
 ) {
-    private val vadDuckingProcessor: PcmVadDuckingProcessor by lazy { PcmVadDuckingProcessor() }
+    private val vadDuckingProcessor: PcmVadDuckingProcessor by lazy { PcmVadDuckingProcessor(plan.maxGainDb) }
+
+    /** FORK: true while [process] returns 0 on purpose, because the gain control is still looking ahead. */
+    var isLookingAhead = false
+        private set
+
+    /** FORK: set once blocks went through the gain control, a single source never does. */
+    private var hasHeldBackBlocks = false
+
     /**
      * Processes one capture block into [output].
      *
@@ -35,7 +48,7 @@ class PcmProcessor(
      * @param secondary The optional secondary mono PCM16 source buffer. If null, only the primary source will be processed.
      * @param secondaryBytes The number of valid bytes in the secondary buffer. Ignored if [secondary] is null.
      * @param output The output buffer where the processed audio data will be written.
-     * @return number of valid bytes written to [output]. 0 if no valid data was available to process.
+     * @return number of valid bytes written to [output]. 0 if no valid data was available to process, or while [isLookingAhead].
      */
     fun process(
         primary: ByteBuffer,
@@ -46,6 +59,7 @@ class PcmProcessor(
     ): Int {
         // Clear the output buffer before writing, in case it contains any leftover data from previous processing.
         output.clear()
+        isLookingAhead = false
 
         if (secondary == null) {
             return copyMono(
@@ -71,19 +85,38 @@ class PcmProcessor(
 
         // Apply VAD ducking to the primary and secondary buffers before mixing/interleaving. Make audio louder when necessary.
         // This make it easier to hear, and also prevent that the two stream, when mixed, result in a too loud output / saturation.
-        vadDuckingProcessor.process(primary, secondary, usableBytes)
+        // FORK: the block that comes out is an older one, the gain control looks ahead.
+        vadDuckingProcessor.push(primary, secondary, usableBytes)
+        hasHeldBackBlocks = true
+        isLookingAhead = vadDuckingProcessor.isLookingAhead
+        return writeNextBlock(output, drain = false)
+    }
+
+    /**
+     * FORK: writes the next block that was held back for looking ahead. Call it at the end of the recording until it returns 0.
+     *
+     * @param output The output buffer, used in the same way as in [process].
+     * @return number of valid bytes written to [output]. 0 if nothing is left.
+     */
+    fun drain(output: ByteBuffer): Int {
+        output.clear()
+        return if (hasHeldBackBlocks) writeNextBlock(output, drain = true) else 0
+    }
+
+    private fun writeNextBlock(output: ByteBuffer, drain: Boolean): Int {
+        val block = vadDuckingProcessor.poll(allowDucking = !plan.isAudioChannelSplitEnabled, drain = drain) ?: return 0
         return if (plan.isAudioChannelSplitEnabled) {
             interleaveStereo(
-                primary = primary,
-                secondary = secondary,
-                byteCount = usableBytes,
+                primary = block.primary,
+                secondary = block.secondary,
+                byteCount = block.byteCount,
                 output = output
             )
         } else {
             mixMono(
-                primary = primary,
-                secondary = secondary,
-                byteCount = usableBytes,
+                primary = block.primary,
+                secondary = block.secondary,
+                byteCount = block.byteCount,
                 output = output
             )
         }

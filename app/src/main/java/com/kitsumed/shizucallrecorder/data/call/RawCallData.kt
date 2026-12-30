@@ -4,6 +4,8 @@
  *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ *  Modified on 2026-12-23 in a fork: flag for dialer messages.
  */
 
 package com.kitsumed.shizucallrecorder.data.call
@@ -21,6 +23,7 @@ import kotlinx.parcelize.Parcelize
  * @param packageName An optional package name of the app associated with the call, if any.
  * @param simSlotIndex An optional SIM slot index indicating which SIM card was used for the carrier call. Defaults to [SubscriptionManager.INVALID_SIM_SLOT_INDEX].
  * @param isCallAudioVoIpBased A boolean indicating whether the call audio is VoIP-based or not. This can be used to determine if special handling is needed for VoIP calls.
+ * @param isDialerMessage FORK: true when the dialer answered the call on its own to take a message.
  */
 @Parcelize
 data class RawCallData(
@@ -29,6 +32,7 @@ data class RawCallData(
     val osProvidedCallerName: String? = null,
     val packageName: String? = null,
     val simSlotIndex: Int = SubscriptionManager.INVALID_SIM_SLOT_INDEX,
-    val isCallAudioVoIpBased: Boolean = false
+    val isCallAudioVoIpBased: Boolean = false,
+    val isDialerMessage: Boolean = false
 ) : Parcelable
 
