@@ -11,7 +11,7 @@
     <!-- GENERAL MESSAGES & APP LEVEL               -->
     <!-- ========================================== -->
     <string name="app_name" translatable="false">Anrufmitschnitt</string>
-    <string name="fork_notice" translatable="false">FORK / EDITED CLONE (2026-12-30): changed automatic gain control, records messages taken by the Phone app. This software is a fork of ShizuCallRecorder, available at https://github.com/kitsumed/ShizuCallRecorder</string>
+    <string name="fork_notice" translatable="false">FORK / EDITED CLONE (2027-01-01): changed automatic gain control, records messages taken by the Phone app. This software is a fork of ShizuCallRecorder, available at https://github.com/kitsumed/ShizuCallRecorder</string>
     <string name="general_close">Close</string>
     <string name="general_continue">Continue</string>
     <string name="general_ok">OK</string>

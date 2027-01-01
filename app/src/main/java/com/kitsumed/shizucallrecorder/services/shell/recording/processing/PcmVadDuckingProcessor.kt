@@ -5,7 +5,7 @@
  *  The full license text is available in the LICENSE file at the root of this project.
  *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
  *
- *  Modified on 2026-12-23 and 2026-12-30 in a fork: smoother and adjustable automatic gain control that looks ahead,
+ *  Modified on 2026-12-23, 2026-12-30 and 2027-01-01 in a fork: smoother and adjustable automatic gain control that looks ahead,
  *  no boost for line noise before the first word, no ducking with separate channels.
  */
 
@@ -55,8 +55,12 @@ class PcmVadDuckingProcessor(maxGainDb: Int) {
         private const val AGC_SPEECH_TO_NOISE = 2.0f
 
         // FORK: Finding the first word. Until then the stream only carries line noise, which must not be mistaken for quiet speech.
-        /** Loudest level that line noise may be raised to while nobody speaks: -56 dBFS. */
-        private const val QUIET_NOISE_RMS = 52f
+        /**
+         * Loudest level that line noise may be raised to while nobody speaks.
+         * About as quiet as the noise between the words of a normally loud caller. With -56 dBFS it clearly stood out.
+         * Math: 20 * log10(5 / 32767) = -76.3 dBFS
+         */
+        private const val QUIET_NOISE_RMS = 5f
         /** The background noise is the level that 20 % of the last 1.5 seconds stayed below. */
         private const val NOISE_WINDOW_BLOCKS = 1_500 / AudioConfig.BLOCK_DURATION_MS
         /** Speech is searched in the last 240 ms. */
